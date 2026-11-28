@@ -1,0 +1,54 @@
+---
+- name: Validate master private IPv4
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'K3S_BOOTSTRAP_MASTER') is match('^[0-9]+(\.[0-9]+){3}$')
+
+- name: Write agent configuration
+  ansible.builtin.copy:
+    content: |
+      server: https://{{ lookup('ansible.builtin.env', 'K3S_BOOTSTRAP_MASTER') }}:6443
+      token-file: /etc/rancher/k3s/join-token
+      node-name: {{ node_identity.results[0].content | trim }}
+      node-ip: {{ node_identity.results[1].content | trim }}
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: '0600'
+  register: agent_config
+
+- name: Read and store the current agent token
+  ansible.builtin.include_tasks: token.yml
+
+- name: Wait for the private K3s API
+  ansible.builtin.wait_for:
+    host: "{{ lookup('ansible.builtin.env', 'K3S_BOOTSTRAP_MASTER') }}"
+    port: 6443
+    timeout: 180
+    connect_timeout: 5
+
+- name: Install pinned agent executable and unit
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: install
+  vars:
+    k3s_mode: agent
+
+- name: Start agent and recover from a stale join token
+  block:
+    - name: Enable K3s agent and wait for systemd readiness
+      ansible.builtin.systemd_service:
+        name: k3s-agent
+        enabled: true
+        state: "{{ 'restarted' if local_token.changed or agent_config.changed or k3s_binary.changed or k3s_unit.changed else 'started' }}"
+      no_log: true
+  rescue:
+    - name: Refresh current agent token
+      ansible.builtin.include_tasks: token.yml
+
+    - name: Restart the K3s agent with the fresh token
+      ansible.builtin.systemd_service:
+        name: k3s-agent
+        enabled: true
+        state: restarted
+      no_log: true

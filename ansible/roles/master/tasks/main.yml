@@ -1,0 +1,78 @@
+---
+- name: Inspect existing agent secret
+  ansible.builtin.stat:
+    path: /etc/rancher/k3s/agent-secret
+  register: agent_secret_file
+
+- name: Create the independent agent secret on the first convergence
+  when: not agent_secret_file.stat.exists
+  no_log: true
+  block:
+    - name: Generate random agent secret
+      ansible.builtin.command: openssl rand -hex 32
+      register: fresh_secret
+      changed_when: false
+
+    - name: Persist agent secret
+      ansible.builtin.copy:
+        content: "{{ fresh_secret.stdout }}\n"
+        dest: /etc/rancher/k3s/agent-secret
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+
+- name: Set private control plane configuration
+  ansible.builtin.copy:
+    content: |
+      node-name: {{ node_identity.results[0].content | trim }}
+      node-ip: {{ node_identity.results[1].content | trim }}
+      advertise-address: {{ node_identity.results[1].content | trim }}
+      agent-token-file: /etc/rancher/k3s/agent-secret
+      write-kubeconfig-mode: '0600'
+      flannel-backend: vxlan
+      node-taint:
+        - 'node-role.kubernetes.io/control-plane=true:NoSchedule'
+      disable:
+        - traefik
+        - servicelb
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: '0600'
+  register: master_config
+
+- name: Install pinned server executable and unit
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: install
+  vars:
+    k3s_mode: server
+
+- name: Enable and converge the K3s server
+  ansible.builtin.systemd_service:
+    name: k3s-server
+    enabled: true
+    state: "{{ 'restarted' if k3s_binary.changed or k3s_unit.changed or master_config.changed else 'started' }}"
+
+- name: Wait for control plane readiness
+  ansible.builtin.command: timeout 10 /usr/local/bin/k3s kubectl get --raw=/readyz
+  register: master_api
+  retries: 18
+  delay: 5
+  until: master_api.rc == 0
+  changed_when: false
+
+- name: Publish and verify the SecureString write
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - '40'
+      - /usr/bin/python3
+      - "{{ playbook_dir }}/../support/publish-token.py"
+      - "{{ parameter_name }}"
+  register: token_publication
+  retries: 4
+  delay: 10
+  until: token_publication.rc == 0
+  no_log: true

@@ -1,0 +1,210 @@
+name: K3s environment
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      region:
+        required: true
+        type: string
+      account:
+        required: true
+        type: string
+      master:
+        required: true
+        type: boolean
+      workers:
+        required: true
+        type: boolean
+      destroy:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k3s-delivery-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  plan-base:
+    if: ${{ !inputs.destroy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-plan
+          role-session-name: plan-${{ github.run_id }}
+      - name: Validate and save plan
+        id: plan
+        run: workflows/scripts/deploy.sh plan base
+  deploy-base:
+    outputs:
+      bundle: ${{ steps.deploy.outputs.bundle }}
+    if: ${{ !inputs.destroy && (needs.plan-base.outputs.changes == 'true' || inputs.master) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    needs: plan-base
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Apply saved plan and run approved operations
+        id: deploy
+        env:
+          PLAN_CHANGED: ${{ needs.plan-base.outputs.changes }}
+          PLAN_KEY: ${{ needs.plan-base.outputs.key }}
+          PLAN_DIGEST: ${{ needs.plan-base.outputs.digest }}
+        run: workflows/scripts/deploy.sh deploy base
+  plan-workers:
+    if: ${{ always() && !cancelled() && ((inputs.destroy && needs.plan-base.result == 'skipped' && needs.deploy-base.result == 'skipped') || (!inputs.destroy && inputs.workers && needs.deploy-base.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    needs: [plan-base, deploy-base]
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-plan
+          role-session-name: plan-${{ github.run_id }}
+      - name: Validate and save plan
+        id: plan
+        env:
+          BUNDLE_DIGEST: ${{ needs.deploy-base.outputs.bundle }}
+        run: workflows/scripts/deploy.sh plan workers
+  deploy-workers:
+    if: ${{ always() && !cancelled() && needs.plan-workers.result == 'success' && (!inputs.destroy || needs.plan-workers.outputs.changes == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    needs: [plan-workers, deploy-base]
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Apply saved plan and run approved operations
+        env:
+          PLAN_CHANGED: ${{ needs.plan-workers.outputs.changes }}
+          PLAN_KEY: ${{ needs.plan-workers.outputs.key }}
+          PLAN_DIGEST: ${{ needs.plan-workers.outputs.digest }}
+          BUNDLE_DIGEST: ${{ needs.deploy-base.outputs.bundle }}
+        run: workflows/scripts/deploy.sh deploy workers
+  plan-destroy-base:
+    if: ${{ always() && !cancelled() && inputs.destroy && needs.plan-workers.result == 'success' && (needs.deploy-workers.result == 'success' || (needs.deploy-workers.result == 'skipped' && needs.plan-workers.outputs.changes == 'false')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    needs: [plan-workers, deploy-workers]
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-plan
+          role-session-name: plan-${{ github.run_id }}
+      - name: Validate and save plan
+        id: plan
+        run: workflows/scripts/deploy.sh plan base
+  deploy-destroy-base:
+    if: ${{ inputs.destroy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    needs: plan-destroy-base
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Apply saved plan and run approved operations
+        env:
+          PLAN_CHANGED: ${{ needs.plan-destroy-base.outputs.changes }}
+          PLAN_KEY: ${{ needs.plan-destroy-base.outputs.key }}
+          PLAN_DIGEST: ${{ needs.plan-destroy-base.outputs.digest }}
+        run: workflows/scripts/deploy.sh deploy base
+  summary:
+    if: always()
+    needs: [plan-base, deploy-base, plan-workers, deploy-workers, plan-destroy-base, deploy-destroy-base]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Summarize stage outcomes
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          DESTROY: ${{ inputs.destroy }}
+        run: |
+          printf '### Pipeline %s (destroy=%s)\n' "$GITHUB_SHA" "$DESTROY" >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS" >> "$GITHUB_STEP_SUMMARY"

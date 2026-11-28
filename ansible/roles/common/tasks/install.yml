@@ -1,0 +1,25 @@
+---
+- name: Install the pinned and checksum-verified K3s executable
+  ansible.builtin.get_url:
+    url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version }}/k3s"
+    checksum: "sha256:https://github.com/k3s-io/k3s/releases/download/{{ k3s_version }}/sha256sum-amd64.txt"
+    dest: /usr/local/bin/k3s
+    owner: root
+    group: root
+    mode: '0755'
+    timeout: 90
+  register: k3s_binary
+
+- name: Install K3s systemd service
+  ansible.builtin.template:
+    src: k3s.service.j2
+    dest: /etc/systemd/system/k3s-{{ k3s_mode }}.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: k3s_unit
+
+- name: Reload systemd when the unit changes
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: k3s_unit.changed

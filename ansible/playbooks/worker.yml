@@ -1,0 +1,9 @@
+---
+- name: Converge K3s worker
+  hosts: nodes
+  become: true
+  roles:
+    - role: common
+      vars:
+        k3s_mode: agent
+    - worker

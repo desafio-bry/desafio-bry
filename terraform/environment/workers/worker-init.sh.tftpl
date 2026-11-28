@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eu
+install -d -m 0700 /opt/k3s-bootstrap
+cat > /opt/k3s-bootstrap/on-node.sh <<'LAUNCHER'
+${launcher}
+LAUNCHER
+chmod 0700 /opt/k3s-bootstrap/on-node.sh
+cat > /etc/systemd/system/k3s-bootstrap.service <<'UNIT'
+[Unit]
+Description=Converge the K3s worker from its pinned Ansible bundle
+Wants=network-online.target
+After=network-online.target cloud-final.service
+StartLimitIntervalSec=2h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+TimeoutStartSec=25min
+Restart=on-failure
+RestartSec=30s
+ExecStart=/opt/k3s-bootstrap/on-node.sh worker ${bucket} ${region} ${sha} ${master} ${environment}
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable k3s-bootstrap.service
+systemctl start --no-block k3s-bootstrap.service

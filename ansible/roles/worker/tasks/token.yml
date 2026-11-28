@@ -1,0 +1,32 @@
+---
+- name: Read and validate the agent SecureString
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - '15'
+      - aws
+      - ssm
+      - get-parameter
+      - --name
+      - "{{ parameter_name }}"
+      - --with-decryption
+      - --query
+      - Parameter.Value
+      - --output
+      - text
+  register: agent_token
+  retries: 4
+  delay: 5
+  until: agent_token.rc == 0 and agent_token.stdout is match('^K10[0-9a-f]{64}::')
+  changed_when: false
+  no_log: true
+
+- name: Store agent token as a root-only file
+  ansible.builtin.copy:
+    content: "{{ agent_token.stdout }}\n"
+    dest: /etc/rancher/k3s/join-token
+    owner: root
+    group: root
+    mode: '0600'
+  register: local_token
+  no_log: true

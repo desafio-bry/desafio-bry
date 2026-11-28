@@ -1,0 +1,9 @@
+---
+- name: Converge K3s master
+  hosts: nodes
+  become: true
+  roles:
+    - role: common
+      vars:
+        k3s_mode: server
+    - master

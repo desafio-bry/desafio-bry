@@ -199,7 +199,7 @@ wait_ssm() {
   return 1
 }
 run_command() {
-  local action=$1 nodes=$2 id result status parameters poll
+  local action=$1 nodes=$2 id result status parameters poll started_at=$SECONDS elapsed_minutes
   parameters=$(jq -nc --arg digest "$digest" --arg op "$action" --arg nodes "$nodes" \
     '{digest:[$digest], operation:[$op], nodes:[$nodes]}')
   id=$(aws ssm send-command --document-name "$prefix-master" --instance-ids "$master" \
@@ -211,7 +211,12 @@ run_command() {
       status=$result
       case "$status" in
         Success) return 0 ;;
-        Pending|InProgress|Delayed|Cancelling) ;;
+        Pending|InProgress|Delayed|Cancelling)
+          if (( poll % 6 == 0 )); then
+            elapsed_minutes=$(((SECONDS - started_at) / 60))
+            echo "SSM $action — $status após ${elapsed_minutes} min; aguardando o comando $id na instância $master." >&2
+          fi
+          ;;
         Failed)
           local invocation
           invocation=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$master" --output json)

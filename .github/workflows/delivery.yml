@@ -45,8 +45,9 @@ jobs:
           for playbook in ansible/playbooks/*.yml; do
             ansible-playbook -i ansible/inventory/local.ini --syntax-check "$playbook"
           done
-  deploy:
-    if: needs.config.outputs.terraform == 'true'
+  create:
+    name: create
+    if: ${{ needs.config.outputs.terraform == 'true' && needs.config.outputs.destroy != 'true' }}
     needs: config
     permissions:
       contents: read
@@ -58,4 +59,19 @@ jobs:
       account: ${{ needs.config.outputs.account }}
       master: ${{ needs.config.outputs.master == 'true' }}
       workers: ${{ needs.config.outputs.workers == 'true' }}
-      destroy: ${{ needs.config.outputs.destroy == 'true' }}
+      destroy: false
+  destroy:
+    name: destroy
+    if: ${{ needs.config.outputs.terraform == 'true' && needs.config.outputs.destroy == 'true' }}
+    needs: config
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/environment.yml
+    with:
+      environment: ${{ needs.config.outputs.environment }}
+      region: ${{ needs.config.outputs.region }}
+      account: ${{ needs.config.outputs.account }}
+      master: ${{ needs.config.outputs.master == 'true' }}
+      workers: ${{ needs.config.outputs.workers == 'true' }}
+      destroy: true

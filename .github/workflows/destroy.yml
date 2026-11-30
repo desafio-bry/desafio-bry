@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   destroy-plan-workers:
-    name: destroy/plan-workers
+    name: plan-workers
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -47,7 +47,7 @@ jobs:
         id: plan
         run: workflows/scripts/deploy.sh plan workers
   destroy-apply-workers:
-    name: destroy/apply-workers
+    name: apply-workers
     if: ${{ needs.destroy-plan-workers.outputs.changes == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -75,7 +75,7 @@ jobs:
           PLAN_DIGEST: ${{ needs.destroy-plan-workers.outputs.digest }}
         run: workflows/scripts/deploy.sh deploy workers
   destroy-plan-master:
-    name: destroy/plan-master
+    name: plan-master
     if: ${{ always() && !cancelled() && needs.destroy-plan-workers.result == 'success' && (needs.destroy-apply-workers.result == 'success' || (needs.destroy-apply-workers.result == 'skipped' && needs.destroy-plan-workers.outputs.changes == 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -103,7 +103,7 @@ jobs:
         id: plan
         run: workflows/scripts/deploy.sh plan base
   destroy-apply-master:
-    name: destroy/apply-master
+    name: apply-master
     if: ${{ always() && !cancelled() && needs.destroy-plan-master.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

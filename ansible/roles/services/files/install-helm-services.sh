@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$K3S_BOOTSTRAP_BUNDLE"
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 helm_version=3.17.3
 helm_dir=$(mktemp -d)

@@ -1,0 +1,144 @@
+name: K3s environment
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      region:
+        required: true
+        type: string
+      account:
+        required: true
+        type: string
+      master:
+        required: true
+        type: boolean
+      workers:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k3s-delivery-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  create-plan-master:
+    name: create/plan-master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-plan
+          role-session-name: plan-${{ github.run_id }}
+      - name: Validate and save plan
+        id: plan
+        run: workflows/scripts/deploy.sh plan base
+  create-apply-master:
+    name: create/apply-master
+    outputs:
+      bundle: ${{ steps.deploy.outputs.bundle }}
+    if: ${{ needs.create-plan-master.outputs.changes == 'true' || inputs.master }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    needs: create-plan-master
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-apply
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Apply saved plan and run approved operations
+        id: deploy
+        env:
+          PLAN_CHANGED: ${{ needs.create-plan-master.outputs.changes }}
+          PLAN_KEY: ${{ needs.create-plan-master.outputs.key }}
+          PLAN_DIGEST: ${{ needs.create-plan-master.outputs.digest }}
+        run: workflows/scripts/deploy.sh deploy base
+  create-plan-workers:
+    name: create/plan-workers
+    if: ${{ always() && !cancelled() && inputs.workers && needs.create-apply-master.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    needs: [create-plan-master, create-apply-master]
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      key: ${{ steps.plan.outputs.key }}
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-plan
+          role-session-name: plan-${{ github.run_id }}
+      - name: Validate and save plan
+        id: plan
+        env:
+          BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.bundle }}
+        run: workflows/scripts/deploy.sh plan workers
+  create-apply-workers:
+    name: create/apply-workers
+    if: ${{ always() && !cancelled() && needs.create-plan-workers.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    needs: [create-plan-workers, create-apply-master]
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          aws-region: ${{ inputs.region }}
+          allowed-account-ids: ${{ inputs.account }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-apply
+          role-session-name: deploy-${{ github.run_id }}
+      - name: Apply saved plan and run approved operations
+        env:
+          PLAN_CHANGED: ${{ needs.create-plan-workers.outputs.changes }}
+          PLAN_KEY: ${{ needs.create-plan-workers.outputs.key }}
+          PLAN_DIGEST: ${{ needs.create-plan-workers.outputs.digest }}
+          BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.bundle }}
+        run: workflows/scripts/deploy.sh deploy workers

@@ -18,7 +18,7 @@ Use uma sessão temporária de operador na conta indicada. As instruções desta
 
 1. Confira conta, região, AZ e nome globalmente único do bucket no manifesto. O projeto usa nomes fixos de ASG, roles e parâmetro e opera um ambiente por conta. Alterar ambiente, região ou bucket após o primeiro deploy exige migração coordenada.
 2. Confira se já existe o OIDC provider para `https://token.actions.githubusercontent.com` com audience `sts.amazonaws.com`. Se existir, passe `-var=existing_oidc_provider=true` ao plano administrativo. Se faltar `AWSServiceRoleForAutoScaling`, passe `-var=create_autoscaling_service_role=true` e preserve esse valor nas futuras operações desse state. A service-linked role do Auto Scaling pode criar `AWSServiceRoleForEC2Spot` quando necessário. [Service-linked roles do Auto Scaling](https://docs.aws.amazon.com/autoscaling/ec2/userguide/autoscaling-service-linked-role.html)
-3. Confira o subject GitHub emitido para o remoto `desafio-bry/desafio-bry`. Para claims imutáveis, passe `-var=github_subject_repo=OWNER@OWNER-ID/REPO@REPO-ID` com os dados reais. Repositórios criados após 15 de julho de 2026 e os que optaram pelo formato imutável emitem IDs no subject. Guarde opções administrativas persistentes em arquivo privado. [Referência OIDC do GitHub](https://docs.github.com/en/actions/reference/security/oidc)
+3. O repositório `desafio-bry/desafio-bry` emite subjects imutáveis com owner ID `362324446` e repository ID `1475557344`. O Terraform usa esses IDs por padrão. Se o remoto mudar, confira o subject emitido e informe `-var=github_subject_repo=OWNER@OWNER-ID/REPO@REPO-ID`. Repositórios criados após 15 de julho de 2026 e os que optaram pelo formato imutável emitem IDs no subject. Guarde opções administrativas persistentes em arquivo privado. [Referência OIDC do GitHub](https://docs.github.com/en/actions/reference/security/oidc)
 
 ### Backend S3
 
@@ -56,8 +56,8 @@ A trust exige audience `sts.amazonaws.com` e subject exato. Subjects no formato 
 
 | Role | Subject OIDC |
 | --- | --- |
-| `k3s-challenge-lab-plan` | `repo:desafio-bry/desafio-bry:ref:refs/heads/main` |
-| `k3s-challenge-lab-apply` | `repo:desafio-bry/desafio-bry:environment:k3s-challenge-lab` |
+| `k3s-challenge-lab-plan` | `repo:desafio-bry@362324446/desafio-bry@1475557344:ref:refs/heads/main` |
+| `k3s-challenge-lab-apply` | `repo:desafio-bry@362324446/desafio-bry@1475557344:environment:k3s-challenge-lab` |
 
 O contexto vinculado ao Environment depende da restrição de branch configurada no GitHub. Os jobs usam OIDC e checkout pelo SHA do evento. As actions externas estão fixadas por commits verificáveis. O job chamador apenas repassa a permissão OIDC ao workflow reutilizável. [OIDC na AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
 

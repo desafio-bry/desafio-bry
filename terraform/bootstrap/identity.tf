@@ -8,7 +8,7 @@ variable "environment" {
 
 variable "github_subject_repo" {
   type    = string
-  default = "desafio-bry/desafio-bry"
+  default = "desafio-bry@362324446/desafio-bry@1475557344"
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?$", var.github_subject_repo)) && contains([0, 2], length(regexall("@", var.github_subject_repo)))
     error_message = "Use OWNER/REPO or OWNER@ID/REPO@ID as emitted by GitHub OIDC."

@@ -1,0 +1,6 @@
+hostname: desafio-bry-rancher.duckdns.org
+replicas: 1
+bootstrapPassword: ""
+tls: external
+ingress:
+  enabled: false

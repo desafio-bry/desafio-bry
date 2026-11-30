@@ -3,11 +3,12 @@ set -euo pipefail
 umask 077
 operation=$1 bucket=$2 region=$3 digest=$4 argument=$5 environment=$6
 case "$operation" in
-  master|worker|verify) ;;
+  master|worker|verify|services) ;;
   *) exit 2 ;;
 esac
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
 export AWS_REGION="$region" AWS_DEFAULT_REGION="$region" AWS_PAGER="" AWS_RETRY_MODE=standard AWS_MAX_ATTEMPTS=3
+export K3S_BOOTSTRAP_BUCKET="$bucket" K3S_BOOTSTRAP_ENVIRONMENT="$environment" K3S_BOOTSTRAP_REGION="$region"
 export DEBIAN_FRONTEND=noninteractive ANSIBLE_NOCOLOR=true ANSIBLE_DISPLAY_ARGS_TO_STDOUT=false
 retry() {
   local attempt

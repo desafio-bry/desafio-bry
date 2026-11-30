@@ -168,6 +168,17 @@ resource "aws_vpc_security_group_ingress_rule" "admin" {
   tags              = { Stack = "base" }
 }
 
+resource "aws_vpc_security_group_ingress_rule" "public_web" {
+  for_each          = toset(["80", "443"])
+  security_group_id = aws_security_group.node["master"].id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = tonumber(each.key)
+  to_port           = tonumber(each.key)
+  description       = "Public HTTP(S) ingress to the Traefik controller on the master"
+  tags              = { Stack = "base" }
+}
+
 resource "aws_iam_role" "node" {
   for_each             = local.nodes
   name                 = "${local.prefix}-${each.key}"
@@ -231,6 +242,10 @@ output "master_id" {
 
 output "master_ip" {
   value = aws_instance.master.private_ip
+}
+
+output "master_public_ip" {
+  value = aws_instance.master.public_ip
 }
 
 output "worker_subnet_id" {

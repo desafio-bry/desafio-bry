@@ -1,4 +1,4 @@
-destroy: true
+destroy: false
 account_id: '668721779305'
 region: us-east-1
 availability_zone: us-east-1a

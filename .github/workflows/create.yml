@@ -53,7 +53,7 @@ jobs:
         id: plan
         run: workflows/scripts/deploy.sh plan base
   create-apply-master:
-    name: create/apply-master
+    name: apply-master
     outputs:
       bundle: ${{ steps.deploy.outputs.bundle }}
     if: ${{ needs.create-plan-master.outputs.changes == 'true' || inputs.master }}
@@ -84,7 +84,7 @@ jobs:
           PLAN_DIGEST: ${{ needs.create-plan-master.outputs.digest }}
         run: workflows/scripts/deploy.sh deploy base
   create-plan-workers:
-    name: create/plan-workers
+    name: plan-workers
     if: ${{ always() && !cancelled() && inputs.workers && needs.create-apply-master.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -114,7 +114,7 @@ jobs:
           BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.bundle }}
         run: workflows/scripts/deploy.sh plan workers
   create-apply-workers:
-    name: create/apply-workers
+    name: apply-workers
     if: ${{ always() && !cancelled() && needs.create-plan-workers.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

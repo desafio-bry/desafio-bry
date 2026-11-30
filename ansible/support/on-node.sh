@@ -18,4 +18,5 @@ if [[ ! -x "$venv/bin/ansible-playbook" ]]; then
   timeout 120 "$venv/bin/pip" --disable-pip-version-check install "ansible-core==$ansible_version"
 fi
 export ANSIBLE_ROLES_PATH="$work/roles" K3S_BOOTSTRAP_MASTER="$argument"
+export K3S_BOOTSTRAP_BUNDLE="$work"
 "$venv/bin/ansible-playbook" -i inventory/local.ini "playbooks/$operation.yml" -e @release.json

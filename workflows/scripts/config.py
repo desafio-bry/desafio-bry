@@ -28,7 +28,8 @@ UniqueKeysLoader.yaml_implicit_resolvers = {
 }
 UniqueKeysLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(true|false)$"), ["t", "f"])
 LIVE = {"terraform", "master", "workers"}
-FUTURE = {"rancher", "argocd", "monitoring", "application"}
+SERVICES = {"rancher", "monitoring", "application"}
+FUTURE = {"argocd"}
 
 
 def require(predicate, message):
@@ -73,26 +74,23 @@ def load():
         require(not vpc.overlaps(ipv4(cidr)), f"VPC overlaps the K3s default range {cidr}")
     if net["admin_cidr"] is not None:
         require(ipv4(net["admin_cidr"]).prefixlen >= 1, "admin_cidr cannot allow all IPv4")
-    keys(config["stages"], LIVE | FUTURE, "stages")
+    keys(config["stages"], LIVE | SERVICES | FUTURE, "stages")
     require(all(type(value) is bool for value in config["stages"].values()), "stages must be YAML booleans")
-    require(not any(config["stages"][key] for key in FUTURE), "Helm stages are reserved and must be false")
+    require(not any(config["stages"][key] for key in FUTURE), "The Argo CD stage is reserved and must be false")
     enabled = {stage for stage in LIVE if config["stages"][stage]}
+    service_stages = {stage for stage in SERVICES if config["stages"][stage]}
+    require(not service_stages or service_stages == SERVICES, "Rancher, monitoring, and application are installed together in the post-workers job")
     require(not enabled or "terraform" in enabled, "Master/workers require Terraform")
     require("workers" not in enabled or "master" in enabled, "Workers require master convergence")
+    require(not service_stages or {"terraform", "master", "workers"}.issubset(enabled), "Helm services require Terraform, master, and workers")
     require(not config["destroy"] or enabled == LIVE, "Destroy requires all infrastructure stages enabled")
     return config
 
 
 if __name__ == "__main__":
     try:
-        config = load()
-        if sys.argv[1:] == ["bootstrap"]:
-            config = {
-                "account_id": config["account_id"], "region": config["region"],
-                "bucket": config["backend_bucket"], "environment": config["environment"],
-            }
-        elif sys.argv[1:]:
+        if sys.argv[1:]:
             raise ValueError("Unknown configuration operation")
-        print(json.dumps(config))
+        print(json.dumps(load()))
     except (ValueError, TypeError, OSError, yaml.YAMLError) as error:
         sys.exit(f"Invalid deployment configuration: {error}")

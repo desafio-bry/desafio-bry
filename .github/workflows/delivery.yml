@@ -16,6 +16,9 @@ jobs:
       terraform: ${{ steps.config.outputs.terraform }}
       master: ${{ steps.config.outputs.master }}
       workers: ${{ steps.config.outputs.workers }}
+      rancher: ${{ steps.config.outputs.rancher }}
+      monitoring: ${{ steps.config.outputs.monitoring }}
+      application: ${{ steps.config.outputs.application }}
       destroy: ${{ steps.config.outputs.destroy }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -29,10 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           config=$(python3 workflows/scripts/config.py)
-          jq -r '"environment=\(.prefix)-\(.environment)\nregion=\(.region)\naccount=\(.account_id)\nterraform=\(.stages.terraform)\nmaster=\(.stages.master)\nworkers=\(.stages.workers)\ndestroy=\(.destroy)"' \
+          jq -r '"environment=\(.prefix)-\(.environment)\nregion=\(.region)\naccount=\(.account_id)\nterraform=\(.stages.terraform)\nmaster=\(.stages.master)\nworkers=\(.stages.workers)\nrancher=\(.stages.rancher)\nmonitoring=\(.stages.monitoring)\napplication=\(.stages.application)\ndestroy=\(.destroy)"' \
             <<< "$config" >> "$GITHUB_OUTPUT"
           terraform fmt -check -recursive terraform
-          for root in terraform/bootstrap terraform/environment/{base,workers}; do
+          for root in terraform/environment/{base,workers}; do
             terraform -chdir="$root" init -backend=false -lockfile=readonly -input=false
             terraform -chdir="$root" validate -no-color
           done
@@ -59,6 +62,10 @@ jobs:
       account: ${{ needs.config.outputs.account }}
       master: ${{ needs.config.outputs.master == 'true' }}
       workers: ${{ needs.config.outputs.workers == 'true' }}
+      rancher: ${{ needs.config.outputs.rancher == 'true' }}
+      monitoring: ${{ needs.config.outputs.monitoring == 'true' }}
+      application: ${{ needs.config.outputs.application == 'true' }}
+    secrets: inherit
   destroy:
     name: destroy
     if: ${{ needs.config.outputs.terraform == 'true' && needs.config.outputs.destroy == 'true' }}

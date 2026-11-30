@@ -205,7 +205,7 @@ run_command() {
   id=$(aws ssm send-command --document-name "$prefix-master" --instance-ids "$master" \
     --parameters "$parameters" --timeout-seconds 90 --query Command.CommandId --output text) || return 1
   echo "SSM $action — comando $id na instância $master" >&2
-  for ((poll=1; poll<=125; poll++)); do
+  for ((poll=1; poll<=400; poll++)); do
     if result=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$master" \
       --query Status --output text 2>"$work/ssm-error"); then
       status=$result
@@ -273,6 +273,43 @@ verify_workers() {
 
 case "$operation" in
   plan) plan ;;
+  services)
+    [[ "$destroy" == false ]]
+    [[ "$(config .stages.rancher)" == true || "$(config .stages.monitoring)" == true || "$(config .stages.application)" == true ]]
+    [[ -n "${DUCKDNS_TOKEN:-}" ]] || { message "Secret DUCKDNS_TOKEN ausente no Environment k3s-challenge-lab."; exit 1; }
+    [[ "${BUNDLE_DIGEST:-}" =~ ^[0-9a-f]{64}$ ]]
+    outputs=$(base_outputs)
+    master=$(jq -er '.master_id.value' <<< "$outputs")
+    public_ip=$(jq -er '.master_public_ip.value' <<< "$outputs")
+    digest=$BUNDLE_DIGEST
+    python3 workflows/scripts/update-duckdns.py "$public_ip"
+    python3 - "$public_ip" <<'PY'
+import socket
+import sys
+import time
+
+expected = sys.argv[1]
+domains = (
+    "desafio-bry.duckdns.org",
+    "desafio-bry-rancher.duckdns.org",
+    "desafio-bry-grafana.duckdns.org",
+)
+for attempt in range(60):
+    try:
+        if all(expected in {item[4][0] for item in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)} for name in domains):
+            break
+    except OSError:
+        pass
+    if attempt == 59:
+        raise SystemExit("DuckDNS records did not resolve to the master public IP within five minutes")
+    time.sleep(5)
+PY
+    wait_ssm
+    run_command services none || { message "A instalação Helm falhou. Consulte a saída do comando SSM."; exit 1; }
+    message "Aplicação: https://desafio-bry.duckdns.org"
+    message "Rancher: https://desafio-bry-rancher.duckdns.org"
+    message "Grafana: https://desafio-bry-grafana.duckdns.org"
+    ;;
   deploy)
     init
     if [[ "$destroy" == true ]]; then

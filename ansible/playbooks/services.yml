@@ -1,0 +1,6 @@
+---
+- name: Install application and platform services after worker readiness
+  hosts: nodes
+  become: true
+  roles:
+    - services

@@ -1,0 +1,14 @@
+---
+- name: Install Helm releases and apply application manifests
+  ansible.builtin.script:
+    cmd: install-helm-services.sh
+  environment:
+    HELM_CONFIG_HOME: /root/.config/helm
+    HELM_CACHE_HOME: /root/.cache/helm
+    HELM_DATA_HOME: /root/.local/share/helm
+    K3S_BOOTSTRAP_BUCKET: "{{ bucket }}"
+    K3S_BOOTSTRAP_ENVIRONMENT: "{{ environment }}"
+    K3S_BOOTSTRAP_REGION: "{{ region }}"
+    K3S_BOOTSTRAP_BUNDLE: "{{ lookup('env', 'K3S_BOOTSTRAP_BUNDLE') }}"
+  register: services_install
+  changed_when: "'SERVICES_APPLIED' in services_install.stdout"

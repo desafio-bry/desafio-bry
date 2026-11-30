@@ -1,6 +1,11 @@
 deployment:
   kind: DaemonSet
   replicas: null
+updateStrategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 0
 hostNetwork: false
 nodeSelector:
   node-role.kubernetes.io/control-plane: "true"

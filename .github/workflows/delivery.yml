@@ -23,6 +23,10 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Exibir IDs do repositório para ajustar OIDC
+        run: |
+          echo "owner_id=$GITHUB_REPOSITORY_OWNER_ID"
+          echo "repository_id=$GITHUB_REPOSITORY_ID"
       - name: Validate manifest and source
         id: config
         shell: bash

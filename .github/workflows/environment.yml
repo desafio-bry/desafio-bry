@@ -76,7 +76,7 @@ jobs:
         with:
           aws-region: ${{ inputs.region }}
           allowed-account-ids: ${{ inputs.account }}
-          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-apply
           role-session-name: deploy-${{ github.run_id }}
       - name: Apply saved plan and run approved operations
         id: deploy
@@ -133,7 +133,7 @@ jobs:
         with:
           aws-region: ${{ inputs.region }}
           allowed-account-ids: ${{ inputs.account }}
-          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-apply
           role-session-name: deploy-${{ github.run_id }}
       - name: Apply saved plan and run approved operations
         env:
@@ -188,7 +188,7 @@ jobs:
         with:
           aws-region: ${{ inputs.region }}
           allowed-account-ids: ${{ inputs.account }}
-          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::${{ inputs.account }}:role/k3s-challenge/admin/${{ inputs.environment }}-apply
           role-session-name: deploy-${{ github.run_id }}
       - name: Apply saved plan and run approved operations
         env:

@@ -48,7 +48,7 @@ O bootstrap começa com state local. Preserve uma cópia criptografada, de acess
 
 ### GitHub Environment e OIDC
 
-Crie o Environment **`k3s-challenge-lab`** antes do primeiro merge, configure **Required reviewers**, habilite **Prevent self-review**, desative bypass administrativo quando disponível e autorize somente a branch `main` nas deployment branches. Crie o secret **`DEPLOY_ROLE_ARN`** exclusivamente nesse Environment, com o output do bootstrap. A declaração `environment` no YAML não cria a aprovação. O secret contém um identificador e precisa estar provisionado no Environment para a autenticação.
+Crie o Environment **`k3s-challenge-lab`** antes do primeiro merge, configure **Required reviewers**, habilite **Prevent self-review**, desative bypass administrativo quando disponível e autorize somente a branch `main` nas deployment branches. Os ARNs das roles são montados pelo workflow a partir da conta e do Environment, portanto não é necessário cadastrar secrets ou access keys no GitHub. A declaração `environment` no YAML não cria a aprovação.
 
 Required reviewers está disponível em repositórios públicos nos planos atuais. Em Free, Pro e Team essa regra é restrita a repositórios públicos. Para privados ou internos, confirme a disponibilidade na sua configuração Enterprise antes de habilitar o deploy. Use branch protection ou ruleset para exigir PR e revisão em `main` e impedir push direto e bypass. O workflow dispara em push para main e não provisiona em PR. [GitHub Environments e disponibilidade](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 

@@ -19,7 +19,6 @@ request = {
     "Type": "SecureString",
     "Tier": "Standard",
     "KeyId": "alias/aws/ssm",
-    "Tags": [{"Key": "Project", "Value": "k3s-challenge"}],
     "Value": token,
 }
 
@@ -54,7 +53,6 @@ def fail(message, detail=""):
 
 result = put_parameter(request)
 if result.returncode and "(ParameterAlreadyExists)" in result.stderr:
-    del request["Tags"]
     request["Overwrite"] = True
     result = put_parameter(request)
 if result.returncode:

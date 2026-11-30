@@ -212,7 +212,16 @@ run_command() {
       case "$status" in
         Success) return 0 ;;
         Pending|InProgress|Delayed|Cancelling) ;;
-        Failed) return 3 ;;
+        Failed)
+          local invocation
+          invocation=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$master" --output json)
+          echo "SSM $id — $(jq -r '.StatusDetails // .Status' <<< "$invocation")" >&2
+          echo "SSM stdout (últimas 120 linhas):" >&2
+          jq -r '.StandardOutputContent // ""' <<< "$invocation" | tail -n 120 >&2
+          echo "SSM stderr (últimas 120 linhas):" >&2
+          jq -r '.StandardErrorContent // ""' <<< "$invocation" | tail -n 120 >&2
+          return 3
+          ;;
         *) echo "SSM $id — $status" >&2; return 1 ;;
       esac
     elif ! grep -q '(InvocationDoesNotExist)' "$work/ssm-error"; then

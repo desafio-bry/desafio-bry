@@ -15,7 +15,7 @@ release = json.dumps({
     "ansible_core_version": config["ansible_core_version"],
     "parameter_name": "/k3s-challenge/agent-token",
     "bucket": config["backend_bucket"],
-    "environment": config["environment"],
+    "bootstrap_environment": config["environment"],
     "region": config["region"],
 }, sort_keys=True).encode()
 

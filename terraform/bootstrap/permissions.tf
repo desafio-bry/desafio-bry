@@ -110,7 +110,7 @@ locals {
       Condition = { ArnEquals = { "iam:PolicyARN" = "${local.policy_path}/node-${node}" } }
     },
     {
-      Effect   = "Allow", Action = ["iam:DeleteRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole"]
+      Effect   = "Allow", Action = ["iam:DeleteRole", "iam:ListInstanceProfilesForRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole", "iam:UntagRole"]
       Resource = "${local.runtime_path}/${local.prefix}-${node}"
     },
     {

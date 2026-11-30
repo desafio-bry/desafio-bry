@@ -25,16 +25,19 @@ certificate_key="certificates/$K3S_BOOTSTRAP_ENVIRONMENT/desafio-bry-tls.json"
 certificate_restore=$(mktemp)
 certificate_error=$(mktemp)
 if ! "${kubectl_cmd[@]}" get secret desafio-bry-tls -n cert-manager >/dev/null 2>&1; then
-  if aws s3api get-object --bucket "$K3S_BOOTSTRAP_BUCKET" --key "$certificate_key" \
-    "$certificate_restore" >/dev/null 2>"$certificate_error"; then
+  existing_certificate=$(aws s3api list-objects-v2 --bucket "$K3S_BOOTSTRAP_BUCKET" \
+    --prefix "$certificate_key" --max-keys 1 --query 'Contents[0].Key' --output text)
+  if [[ "$existing_certificate" == "$certificate_key" ]]; then
+    if ! aws s3api get-object --bucket "$K3S_BOOTSTRAP_BUCKET" --key "$certificate_key" \
+      "$certificate_restore" >/dev/null 2>"$certificate_error"; then
+      cat "$certificate_error" >&2
+      rm -f -- "$certificate_restore" "$certificate_error"
+      exit 1
+    fi
     "${kubectl_cmd[@]}" apply -f "$certificate_restore"
     echo "Restored the existing TLS certificate from the private S3 backup"
-  elif grep -Eq 'NoSuchKey|Not Found|404' "$certificate_error"; then
-    echo "No existing TLS backup; cert-manager will request the initial certificate"
   else
-    cat "$certificate_error" >&2
-    rm -f -- "$certificate_restore" "$certificate_error"
-    exit 1
+    echo "No existing TLS backup; cert-manager will request the initial certificate"
   fi
 fi
 rm -f -- "$certificate_restore" "$certificate_error"

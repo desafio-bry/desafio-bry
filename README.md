@@ -25,7 +25,7 @@ O provisionamento inicial da conta AWS é administrativo e fica fora deste repos
 6. Garanta as service-linked roles `AWSServiceRoleForAutoScaling` e, quando exigida pela conta, `AWSServiceRoleForEC2Spot`. A role de apply precisa poder operar somente os recursos do projeto e enviar comandos ao documento e às instâncias master correspondentes.
 7. Inicialize o backend S3 para os dois states, caso ainda não existam, sem sobrescrever histórico. Preserve os states e locks entre execuções. Não crie arquivos de state vazios se já houver recursos ou histórico no bucket.
 
-A policy e o documento usados na alteração atual já foram atualizados com o arquivo [aws-bootstrap-update.txt](aws-bootstrap-update.txt). Esse arquivo é uma operação pontual para os recursos existentes; guarde a saída e os backups criados no diretório `k3s-bootstrap-update.*` da sessão AWS.
+A policy e o documento SSM usados na alteração dos serviços já foram atualizados. O arquivo [aws-bootstrap-update.txt](aws-bootstrap-update.txt) contém a permissão adicional de listagem do prefixo exato do certificado; execute-o na sessão administrativa AWS e guarde a saída e o backup em `k3s-bootstrap-update.*`.
 
 Use uma sessão administrativa temporária e revise os nomes, trust policies, boundaries e escopos antes de criar ou alterar qualquer recurso. O projeto não armazena access keys.
 
@@ -46,7 +46,7 @@ O contexto vinculado ao Environment depende da restrição de branch configurada
 
 ### Escopos de IAM necessários
 
-As roles, policies e o documento SSM são pré-requisitos administrados diretamente na conta AWS e não são mais gerados por Terraform neste repositório. Use esses escopos ao criar ou revisar as policies. O arquivo [aws-bootstrap-update.txt](aws-bootstrap-update.txt) contém a alteração pontual de `node-master` e do documento SSM aplicada para os serviços Helm.
+As roles, policies e o documento SSM são pré-requisitos administrados diretamente na conta AWS e não são mais gerados por Terraform neste repositório. Use esses escopos ao criar ou revisar as policies. O arquivo [aws-bootstrap-update.txt](aws-bootstrap-update.txt) adiciona à policy `node-master` a listagem do prefixo S3 específico usado para conferir se o certificado já existe.
 
 | Identidade | Escopo |
 | --- | --- |
@@ -57,7 +57,7 @@ As roles, policies e o documento SSM são pré-requisitos administrados diretame
 
 As APIs sem escopo IAM por ARN usam `Resource: "*"` com região quando aplicável. IDs de recursos gerados exigem padrões por tipo, conta e região, com condições de tag onde a API oferece esse contexto. Os workers acessam apenas os bundles; o master também acessa o objeto do certificado descrito abaixo. A CI consulta status do Run Command e registra IDs para diagnóstico. [Autorização EC2](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2.html) · [Autorização SSM](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ssm.html)
 
-O master também precisa de `s3:GetObject` e `s3:PutObject` limitados ao objeto `certificates/<environment>/desafio-bry-tls.json`. O documento SSM precisa aceitar `services`, timeout de 3600 segundos e o launcher atual. As três flags `rancher`, `monitoring` e `application` são ativadas juntas porque representam um único job de serviços.
+O master precisa de `s3:ListBucket` limitado pelo `s3:prefix` exato `certificates/<environment>/desafio-bry-tls.json`, além de `s3:GetObject` e `s3:PutObject` limitados ao objeto. O instalador lista esse prefixo antes de tentar baixar o objeto ausente. O documento SSM precisa aceitar `services`, timeout de 3600 segundos e o launcher atual. As três flags `rancher`, `monitoring` e `application` são ativadas juntas porque representam um único job de serviços.
 
 O token `/k3s-challenge/agent-token` é SecureString Standard com `aws/ssm`. O Parameter Store chama KMS Encrypt e Decrypt. Com a chave padrão não se adicionam grants IAM KMS separados. A autorização para obter o segredo depende do escopo das operações SSM, inclusive para outras roles da conta. Uma mudança futura para chave própria exigiria `kms:Encrypt` para master e `kms:Decrypt` para worker no ARN exato, além da key policy. O token fica fora de Terraform, logs e outputs. [SecureString e KMS](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)
 

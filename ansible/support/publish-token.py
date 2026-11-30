@@ -1,9 +1,11 @@
 """Publish the local agent token without putting the value in argv or stdout."""
 
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 token_file = Path("/var/lib/rancher/k3s/server/agent-token")
@@ -23,14 +25,22 @@ request = {
 
 
 def put_parameter(payload):
-    return subprocess.run(
-        ["aws", "ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin", "--output", "json"],
-        input=json.dumps(payload),
-        text=True,
-        capture_output=True,
-        timeout=18,
-        check=False,
-    )
+    # AWS CLI's file:// loader does not parse /dev/stdin consistently. Use a
+    # root-only transient file in /run, then remove it as soon as the CLI exits.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="ssm-put-", dir="/run", delete=False) as request_file:
+        request_path = Path(request_file.name)
+        os.chmod(request_path, 0o600)
+        json.dump(payload, request_file)
+    try:
+        return subprocess.run(
+            ["aws", "ssm", "put-parameter", "--cli-input-json", f"file://{request_path}", "--output", "json"],
+            text=True,
+            capture_output=True,
+            timeout=18,
+            check=False,
+        )
+    finally:
+        request_path.unlink(missing_ok=True)
 
 
 def fail(message, detail=""):

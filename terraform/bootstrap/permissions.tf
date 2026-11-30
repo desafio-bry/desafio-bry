@@ -91,7 +91,7 @@ locals {
       },
       {
         Effect    = "Allow", Action = "ec2:RunInstances", Resource = "arn:aws:ec2:${var.region}::image/ami-*"
-        Condition = { StringEquals = { "ec2:Owner" = "099720109477" } }
+        Condition = { StringEquals = { "aws:ResourceAccount" = "099720109477" } }
       },
       {
         Effect    = "Allow", Action = "ec2:RunInstances", Resource = [for type in ["subnet", "security-group", "launch-template"] : "${local.ec2}:${type}/*"]

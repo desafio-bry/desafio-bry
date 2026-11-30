@@ -170,7 +170,7 @@ jobs:
         id: plan
         run: workflows/scripts/deploy.sh plan base
   deploy-destroy-base:
-    if: ${{ inputs.destroy }}
+    if: ${{ always() && !cancelled() && inputs.destroy && needs.plan-destroy-base.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

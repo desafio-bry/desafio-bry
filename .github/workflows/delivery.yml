@@ -52,14 +52,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/environment.yml
+    uses: ./.github/workflows/create.yml
     with:
       environment: ${{ needs.config.outputs.environment }}
       region: ${{ needs.config.outputs.region }}
       account: ${{ needs.config.outputs.account }}
       master: ${{ needs.config.outputs.master == 'true' }}
       workers: ${{ needs.config.outputs.workers == 'true' }}
-      destroy: false
   destroy:
     name: destroy
     if: ${{ needs.config.outputs.terraform == 'true' && needs.config.outputs.destroy == 'true' }}
@@ -67,14 +66,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: ./.github/workflows/environment.yml
+    uses: ./.github/workflows/destroy.yml
     with:
       environment: ${{ needs.config.outputs.environment }}
       region: ${{ needs.config.outputs.region }}
       account: ${{ needs.config.outputs.account }}
-      master: ${{ needs.config.outputs.master == 'true' }}
-      workers: ${{ needs.config.outputs.workers == 'true' }}
-      destroy: true
   summary:
     name: summary
     if: always()

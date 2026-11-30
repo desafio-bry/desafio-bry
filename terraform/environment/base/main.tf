@@ -154,7 +154,7 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
-  description       = "Saída HTTPS para serviços e downloads necessários ao nó"
+  description       = "HTTPS egress for required node services and downloads"
   tags              = { Stack = "base" }
 }
 

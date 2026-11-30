@@ -174,7 +174,7 @@ apply_saved() {
   printf '%s  %s\n' "$PLAN_DIGEST" "$work/approved.tfplan" | sha256sum --check --status
   check_inventory
   review_saved_plan
-  if ! tf apply -no-color -lock-timeout=2m "$work/approved.tfplan" > "$work/apply-output"; then
+  if ! tf apply -no-color -lock-timeout=2m "$work/approved.tfplan" 2>&1 | tee "$work/apply-output"; then
     message "Apply de $phase falhou. Se o plano expirou ou ficou obsoleto, gere um novo plan e aguarde nova aprovação."
     return 1
   fi

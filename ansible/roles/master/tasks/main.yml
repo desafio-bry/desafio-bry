@@ -75,4 +75,3 @@
   retries: 4
   delay: 10
   until: token_publication.rc == 0
-  no_log: true

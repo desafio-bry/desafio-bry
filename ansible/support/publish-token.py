@@ -33,10 +33,25 @@ def put_parameter(payload):
     )
 
 
+def fail(message, detail=""):
+    # AWS CLI errors should not contain the secret, but redact it defensively
+    # before allowing Ansible/SSM to display the diagnostic.
+    safe_detail = detail.replace(token, "[REDACTED]")
+    safe_detail = re.sub(r"K10[0-9a-f]{64}::[^\s\"']*", "[REDACTED]", safe_detail)
+    safe_detail = safe_detail.strip()[:1200]
+    sys.exit(f"{message}: {safe_detail}" if safe_detail else message)
+
+
 result = put_parameter(request)
 if result.returncode and "(ParameterAlreadyExists)" in result.stderr:
     del request["Tags"]
     request["Overwrite"] = True
     result = put_parameter(request)
-if result.returncode or not json.loads(result.stdout).get("Version"):
-    sys.exit("Parameter Store did not confirm the SecureString write.")
+if result.returncode:
+    fail("Parameter Store rejected the SecureString write", result.stderr)
+try:
+    response = json.loads(result.stdout)
+except json.JSONDecodeError:
+    fail("AWS CLI returned an invalid response while writing the SecureString")
+if not response.get("Version"):
+    fail("Parameter Store did not confirm the SecureString write")

@@ -19,11 +19,17 @@ locals {
     },
     {
       Effect   = "Allow", Action = ["iam:GetRole", "iam:ListAttachedRolePolicies", "iam:ListRolePolicies", "iam:ListRoleTags"]
-      Resource = [for node in local.nodes : "${local.runtime_path}/${local.prefix}-${node}"]
+      Resource = concat(
+        [for node in local.nodes : "${local.runtime_path}/${local.prefix}-${node}"],
+        [for node in local.nodes : "${local.iam}:role/${local.prefix}-${node}"]
+      )
     },
     {
       Effect   = "Allow", Action = ["iam:GetInstanceProfile", "iam:ListInstanceProfileTags"]
-      Resource = [for node in local.nodes : "${local.profile_path}/${local.prefix}-${node}"]
+      Resource = concat(
+        [for node in local.nodes : "${local.profile_path}/${local.prefix}-${node}"],
+        [for node in local.nodes : "${local.iam}:instance-profile/${local.prefix}-${node}"]
+      )
     },
     {
       Effect    = "Allow", Action = ["s3:ListBucket", "s3:ListBucketVersions"], Resource = aws_s3_bucket.iac.arn

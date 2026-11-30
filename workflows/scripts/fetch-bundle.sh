@@ -25,7 +25,16 @@ if ! command -v aws >/dev/null || ! command -v curl >/dev/null || ! command -v i
     sed -Ei 's#https?://([a-z0-9-]+\.)?ec2\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g; s#http://(archive|security)\.ubuntu\.com/ubuntu#https://\1.ubuntu.com/ubuntu#g' "$sources"
   done
   retry timeout 90 apt-get -o Acquire::Retries=2 -o APT::Update::Error-Mode=any update
-  retry timeout 240 apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends awscli ca-certificates curl iptables openssl python3-venv
+  retry timeout 240 apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends ca-certificates curl iptables openssl python3-venv unzip
+  if ! command -v aws >/dev/null; then
+    aws_installer=$(mktemp -d)
+    trap 'rm -rf -- "$aws_installer"' EXIT
+    retry timeout 240 curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.42.6.zip" -o "$aws_installer/awscliv2.zip"
+    unzip -q "$aws_installer/awscliv2.zip" -d "$aws_installer"
+    "$aws_installer/aws/install" --bin-dir /usr/local/bin --install-dir /usr/local/aws-cli
+    rm -rf -- "$aws_installer"
+    trap - EXIT
+  fi
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

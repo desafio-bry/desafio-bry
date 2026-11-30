@@ -1,0 +1,59 @@
+# Diagnóstico somente leitura da instalação Helm em andamento.
+# Execute no AWS CloudShell com credenciais que possam enviar e consultar
+# comandos SSM na instância master.
+
+set -euo pipefail
+
+INSTANCE_ID=i-0c716c0fd72d410fb
+
+DIAG_ID=$(aws ssm send-command \
+  --region us-east-1 \
+  --instance-ids "$INSTANCE_ID" \
+  --document-name AWS-RunShellScript \
+  --comment "Diagnostico somente leitura da instalacao Helm" \
+  --timeout-seconds 60 \
+  --parameters 'commands=[
+    "echo === PROCESSOS ===",
+    "ps -eo pid,etime,stat,cmd | grep install-helm-services | grep -v grep || true",
+    "ps -eo pid,etime,stat,cmd | grep helm | grep -v grep || true",
+    "ps -eo pid,etime,stat,cmd | grep ansible-playbook | grep -v grep || true",
+    "echo === HELM RELEASES ===",
+    "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; helm list -A",
+    "echo === PODS ===",
+    "/usr/local/bin/k3s kubectl get pods -A -o wide",
+    "echo === CERTIFICADOS ===",
+    "/usr/local/bin/k3s kubectl get certificate,certificaterequest,order,challenge -A",
+    "echo === DETALHES DOS DESAFIOS ACME ===",
+    "/usr/local/bin/k3s kubectl describe challenges -n cert-manager",
+    "echo === INGRESS TEMPORARIO HTTP-01 ===",
+    "/usr/local/bin/k3s kubectl get ingress -n cert-manager -o wide",
+    "echo === LOGS DO TRAEFIK ===",
+    "/usr/local/bin/k3s kubectl logs -n traefik daemonset/traefik --since=15m --tail=100",
+    "echo === EVENTOS RECENTES ===",
+    "/usr/local/bin/k3s kubectl get events -A --sort-by=.lastTimestamp | tail -n 30"
+  ]' \
+  --query Command.CommandId \
+  --output text)
+
+echo "Comando de diagnóstico: $DIAG_ID"
+
+while true; do
+  STATUS=$(aws ssm get-command-invocation \
+    --region us-east-1 \
+    --command-id "$DIAG_ID" \
+    --instance-id "$INSTANCE_ID" \
+    --query Status \
+    --output text 2>/dev/null || true)
+
+  case "$STATUS" in
+    Success|Failed|Cancelled|TimedOut) break ;;
+    *) sleep 5 ;;
+  esac
+done
+
+aws ssm get-command-invocation \
+  --region us-east-1 \
+  --command-id "$DIAG_ID" \
+  --instance-id "$INSTANCE_ID" \
+  --query '{Status:Status,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' \
+  --output json

@@ -158,6 +158,17 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   tags              = { Stack = "base" }
 }
 
+resource "aws_vpc_security_group_egress_rule" "http01_self_check" {
+  for_each          = local.nodes
+  security_group_id = aws_security_group.node[each.key].id
+  cidr_ipv4         = "${aws_instance.master.public_ip}/32"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  description       = "HTTP-01 self-check to the master public endpoint"
+  tags              = { Stack = "base" }
+}
+
 resource "aws_vpc_security_group_ingress_rule" "admin" {
   count             = var.admin_cidr == null ? 0 : 1
   security_group_id = aws_security_group.node["master"].id

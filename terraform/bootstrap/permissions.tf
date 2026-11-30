@@ -2,7 +2,7 @@ locals {
   ec2_reads = [for action in [
     "AccountAttributes", "AvailabilityZones", "Images", "InstanceAttribute", "InstanceCreditSpecifications",
     "Instances", "InstanceStatus", "InstanceTypes", "InternetGateways", "LaunchTemplates", "LaunchTemplateVersions",
-    "NetworkInterfaces", "RouteTables", "SecurityGroups", "SecurityGroupRules", "Subnets", "Tags",
+    "NetworkInterfaces", "NetworkAcls", "RouteTables", "SecurityGroups", "SecurityGroupRules", "Subnets", "Tags",
     "Volumes", "VolumesModifications", "VolumeAttribute", "VpcAttribute", "Vpcs"
   ] : "ec2:Describe${action}"]
   discovery = [

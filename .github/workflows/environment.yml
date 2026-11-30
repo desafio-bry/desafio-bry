@@ -257,15 +257,3 @@ jobs:
           PLAN_KEY: ${{ needs.destroy-plan-master.outputs.key }}
           PLAN_DIGEST: ${{ needs.destroy-plan-master.outputs.digest }}
         run: workflows/scripts/deploy.sh deploy base
-  summary:
-    if: always()
-    needs: [create-plan-master, create-apply-master, create-plan-workers, create-apply-workers, destroy-plan-workers, destroy-apply-workers, destroy-plan-master, destroy-apply-master]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Summarize stage outcomes
-        env:
-          RESULTS: ${{ toJSON(needs) }}
-          DESTROY: ${{ inputs.destroy }}
-        run: |
-          printf '### Pipeline %s (destroy=%s)\n' "$GITHUB_SHA" "$DESTROY" >> "$GITHUB_STEP_SUMMARY"
-          jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS" >> "$GITHUB_STEP_SUMMARY"

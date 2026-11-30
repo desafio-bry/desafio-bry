@@ -75,3 +75,16 @@ jobs:
       master: ${{ needs.config.outputs.master == 'true' }}
       workers: ${{ needs.config.outputs.workers == 'true' }}
       destroy: true
+  summary:
+    name: summary
+    if: always()
+    needs: [config, create, destroy]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Summarize stage outcomes
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          DESTROY: ${{ needs.config.outputs.destroy }}
+        run: |
+          printf '### Pipeline %s (destroy=%s)\n' "$GITHUB_SHA" "$DESTROY" >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS" >> "$GITHUB_STEP_SUMMARY"

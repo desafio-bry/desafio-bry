@@ -134,7 +134,7 @@ for secret in rancher-bootstrap-password grafana-admin-password; do
 done
 "${kubectl_cmd[@]}" create secret generic grafana-admin -n monitoring \
   --from-literal=admin-user=admin \
-  --from-file=admin-password="$secret_dir/grafana-admin-password" \
+  --from-literal=admin-password="$(cat "$secret_dir/grafana-admin-password")" \
   --dry-run=client -o yaml | "${kubectl_cmd[@]}" apply -f -
 
 "${kubectl_cmd[@]}" apply -f helm/application/deployment.yaml

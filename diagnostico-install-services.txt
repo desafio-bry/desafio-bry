@@ -23,6 +23,11 @@ aws ec2 describe-security-groups \
   --filters Name=group-name,Values=k3s-challenge-master,k3s-challenge-worker \
   --query 'SecurityGroups[].{Name:GroupName,Id:GroupId,Egress:IpPermissionsEgress}' \
   --output json
+echo "=== INSTANCIAS WORKER NA AWS ==="
+aws ec2 describe-instances \
+  --filters Name=tag:Name,Values=k3s-challenge-worker \
+  --query 'Reservations[].Instances[].{InstanceId:InstanceId,State:State.Name,PrivateIp:PrivateIpAddress,LaunchTime:LaunchTime}' \
+  --output table
 echo "=== COMANDOS SSM ATIVOS ==="
 aws ssm list-command-invocations --instance-id "$INSTANCE_ID" --details \
   --query 'CommandInvocations[?Status==`InProgress`].{CommandId:CommandId,Status:Status,Requested:RequestedDateTime}' \
@@ -41,20 +46,18 @@ DIAG_ID=$(aws ssm send-command \
     "ps -eo pid,etime,stat,cmd | grep helm | grep -v grep || true",
     "echo === HELM RELEASES ===",
     "export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; helm list -A --all",
-    "helm status traefik -n traefik || true",
-    "echo === PODS ===",
-    "/usr/local/bin/k3s kubectl get pods -A -o wide",
-    "echo === DETALHES E AGENDAMENTO DO TRAEFIK ===",
-    "/usr/local/bin/k3s kubectl describe pods -n traefik",
-    "/usr/local/bin/k3s kubectl get events -n traefik --sort-by=.lastTimestamp | tail -n 25",
+    "helm status kube-prometheus-stack -n monitoring || true",
+    "echo === MONITORING PODS, STATEFULSET E PVC ===",
+    "/usr/local/bin/k3s kubectl get pods,statefulset,pvc -n monitoring -o wide",
+    "/usr/local/bin/k3s kubectl get pod prometheus-kube-prometheus-stack-prometheus-0 -n monitoring -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,NODE:.spec.nodeName,DELETING:.metadata.deletionTimestamp,FINALIZERS:.metadata.finalizers",
+    "/usr/local/bin/k3s kubectl describe pod prometheus-kube-prometheus-stack-prometheus-0 -n monitoring",
+    "/usr/local/bin/k3s kubectl get events -n monitoring --sort-by=.lastTimestamp | tail -n 30",
+    "echo === WORKER NODES NO K3S ===",
     "/usr/local/bin/k3s kubectl get nodes -o wide",
-    "echo === CERTIFICADO E DESAFIOS ACME ===",
-    "/usr/local/bin/k3s kubectl get certificate,certificaterequest,order,challenge -A",
-    "/usr/local/bin/k3s kubectl get challenges -n cert-manager -o custom-columns=NAME:.metadata.name,DOMAIN:.spec.dnsName,STATE:.status.state,PRESENTED:.status.presented,REASON:.status.reason",
-    "echo === INGRESS HTTP-01 ===",
-    "/usr/local/bin/k3s kubectl get ingress -n cert-manager -o wide",
-    "echo === EVENTOS RECENTES ===",
-    "/usr/local/bin/k3s kubectl get events -A --sort-by=.lastTimestamp | tail -n 30"
+    "echo === CERTIFICADO ===",
+    "/usr/local/bin/k3s kubectl get certificate desafio-bry-public -n cert-manager",
+    "echo === EVENTOS RECENTES DE MONITORING ===",
+    "/usr/local/bin/k3s kubectl get events -n monitoring --sort-by=.lastTimestamp | tail -n 25"
   ]' \
   --query Command.CommandId \
   --output text)

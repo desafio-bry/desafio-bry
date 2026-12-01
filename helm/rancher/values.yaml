@@ -2,5 +2,9 @@ hostname: desafio-bry-rancher.duckdns.org
 replicas: 1
 bootstrapPassword: ""
 tls: external
+startupProbe:
+  timeoutSeconds: 5
+  periodSeconds: 5
+  failureThreshold: 60
 ingress:
   enabled: false

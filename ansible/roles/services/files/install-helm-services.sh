@@ -16,6 +16,13 @@ if ! command -v helm >/dev/null || [[ "$(helm version --template '{{.Version}}')
   install -m 0755 "$helm_dir/linux-amd64/helm" /usr/local/bin/helm
 fi
 
+aws ecr-public get-login-password --region us-east-1 | \
+  helm registry login --username AWS --password-stdin public.ecr.aws
+helm upgrade --install aws-node-termination-handler \
+  oci://public.ecr.aws/aws-ec2/helm/aws-node-termination-handler \
+  --version 0.27.6 --namespace kube-system \
+  --values helm/termination-handler/values.yaml --wait --timeout 10m
+
 kubectl_cmd=(/usr/local/bin/k3s kubectl)
 helm upgrade --install cert-manager oci://quay.io/jetstack/charts/cert-manager \
   --version v1.21.3 --namespace cert-manager --create-namespace \

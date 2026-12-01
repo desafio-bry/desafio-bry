@@ -1,0 +1,15 @@
+# AWS Node Termination Handler in IMDS mode. It runs on every Linux node so
+# each Spot worker can observe its own interruption/rebalance metadata.
+enableSqsTerminationDraining: false
+useHostNetwork: true
+enableSpotInterruptionDraining: true
+enableASGLifecycleDraining: true
+enableScheduledEventDraining: true
+enableRebalanceMonitoring: true
+enableRebalanceDraining: true
+emitKubernetesEvents: true
+nodeTerminationGracePeriod: 90
+podTerminationGracePeriod: 60
+deleteLocalData: true
+daemonsetTolerations:
+  - operator: Exists

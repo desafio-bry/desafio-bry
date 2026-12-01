@@ -78,13 +78,15 @@ require_no_asg() {
     exit 1
   fi
 }
-bundle() {
-  python3 workflows/scripts/bundle.py "$work/config.json" "$work/bundle.tgz"
+bundles() {
+  python3 workflows/scripts/bundle.py "$work/config.json" "$work/bundle.tgz" all
   digest=$(sha256sum "$work/bundle.tgz" | cut -d ' ' -f 1)
+  python3 workflows/scripts/bundle.py "$work/config.json" "$work/worker-bundle.tgz" worker
+  worker_digest=$(sha256sum "$work/worker-bundle.tgz" | cut -d ' ' -f 1)
 }
 upload_bundle() {
-  local key="bundles/$environment/$digest.tgz"
-  if aws s3api put-object --bucket "$bucket" --key "$key" --body "$work/bundle.tgz" --if-none-match '*' \
+  local bundle_file=$1 bundle_digest=$2 key="bundles/$environment/$2.tgz"
+  if aws s3api put-object --bucket "$bucket" --key "$key" --body "$bundle_file" --if-none-match '*' \
     > /dev/null 2>"$work/upload-error"; then
     return
   fi
@@ -92,8 +94,8 @@ upload_bundle() {
     cat "$work/upload-error" >&2
     return 1
   fi
-  aws s3api get-object --bucket "$bucket" --key "$key" "$work/existing.tgz" >/dev/null
-  printf '%s  %s\n' "$digest" "$work/existing.tgz" | sha256sum --check --status
+  aws s3api get-object --bucket "$bucket" --key "$key" "$work/existing-$bundle_digest.tgz" >/dev/null
+  printf '%s  %s\n' "$bundle_digest" "$work/existing-$bundle_digest.tgz" | sha256sum --check --status
 }
 check_inventory() {
   tf state pull > "$work/state.json"
@@ -127,7 +129,7 @@ plan() {
       "$work/config.json" > "$work/variables.json"
   else
     if [[ "$destroy" == false ]]; then
-      digest=$BUNDLE_DIGEST
+      digest=${WORKER_BUNDLE_DIGEST:-${BUNDLE_DIGEST:-}}
       [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
       base_outputs > "$work/base.json"
     else
@@ -334,14 +336,16 @@ PY
       apply_saved
       if [[ "$(config .stages.master)" == true ]]; then
         master=$(tf output -raw master_id)
-        bundle
-        upload_bundle
+        bundles
+        upload_bundle "$work/bundle.tgz" "$digest"
+        upload_bundle "$work/worker-bundle.tgz" "$worker_digest"
         wait_ssm
         if ! run_command master none; then
           message "Ansible do master falhou. Consulte o ID do comando SSM acima. Workers não serão ativados."
           exit 1
         fi
         printf 'bundle=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+        printf 'worker_bundle=%s\n' "$worker_digest" >> "$GITHUB_OUTPUT"
         message "Master saudável e publicação do token confirmada pela execução local."
       fi
     else

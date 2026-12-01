@@ -1,0 +1,47 @@
+# Remove do API Server o pod do Prometheus preso em um worker EC2 já terminado.
+# O volume /prometheus era EmptyDir na EC2 terminada; o conteúdo local já não existe.
+# O StatefulSet recriará o pod em um worker ativo. Execute no AWS CloudShell.
+
+set -euo pipefail
+export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
+
+EXPECTED_ACCOUNT=668721779305
+MASTER_INSTANCE=i-09635a7d750c231c3
+POD_NAME=prometheus-kube-prometheus-stack-prometheus-0
+
+ACTUAL_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+if [[ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT" ]]; then
+  printf 'Conta AWS incorreta: esperado %s, encontrado %s\n' "$EXPECTED_ACCOUNT" "$ACTUAL_ACCOUNT" >&2
+  exit 1
+fi
+
+COMMAND_ID=$(aws ssm send-command \
+  --region "$AWS_REGION" \
+  --instance-ids "$MASTER_INSTANCE" \
+  --document-name AWS-RunShellScript \
+  --comment "Remove pod Prometheus de worker EC2 terminado" \
+  --timeout-seconds 60 \
+  --parameters 'commands=["/usr/local/bin/k3s kubectl delete pod prometheus-kube-prometheus-stack-prometheus-0 -n monitoring --grace-period=0 --force"]' \
+  --query Command.CommandId \
+  --output text)
+
+printf 'SSM command: %s\n' "$COMMAND_ID"
+while true; do
+  STATUS=$(aws ssm get-command-invocation \
+    --region "$AWS_REGION" \
+    --command-id "$COMMAND_ID" \
+    --instance-id "$MASTER_INSTANCE" \
+    --query Status \
+    --output text 2>/dev/null || true)
+  case "$STATUS" in
+    Success|Failed|Cancelled|TimedOut) break ;;
+    *) sleep 5 ;;
+  esac
+done
+
+aws ssm get-command-invocation \
+  --region "$AWS_REGION" \
+  --command-id "$COMMAND_ID" \
+  --instance-id "$MASTER_INSTANCE" \
+  --query '{Status:Status,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' \
+  --output json

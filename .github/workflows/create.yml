@@ -64,6 +64,7 @@ jobs:
     name: apply-master
     outputs:
       bundle: ${{ steps.deploy.outputs.bundle }}
+      worker_bundle: ${{ steps.deploy.outputs.worker_bundle }}
     if: ${{ needs.create-plan-master.outputs.changes == 'true' || inputs.master }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -119,7 +120,7 @@ jobs:
       - name: Validate and save plan
         id: plan
         env:
-          BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.bundle }}
+          WORKER_BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.worker_bundle }}
         run: workflows/scripts/deploy.sh plan workers
   create-apply-workers:
     name: apply-workers
@@ -149,6 +150,7 @@ jobs:
           PLAN_KEY: ${{ needs.create-plan-workers.outputs.key }}
           PLAN_DIGEST: ${{ needs.create-plan-workers.outputs.digest }}
           BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.bundle }}
+          WORKER_BUNDLE_DIGEST: ${{ needs.create-apply-master.outputs.worker_bundle }}
         run: workflows/scripts/deploy.sh deploy workers
   create-install-services:
     name: install-services
